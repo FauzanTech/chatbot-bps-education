@@ -1,3 +1,7 @@
-streamlit
+streamlit>=1.50
 scikit-learn
 google-genai
+altair
+pandas
+requests
+jinja2

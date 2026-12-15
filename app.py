@@ -5,6 +5,7 @@ from pathlib import Path
 
 import streamlit as st
 from bps import cari_data, tanpa_total
+from tampilan import angka, diagram, kepala
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
@@ -80,7 +81,7 @@ def jawab_gemini(tanya, data):
         return cadangan
 
 
-st.title("Tanya BPS Pangkep")
+kepala()
 st.caption("Purwarupa magang, bukan layanan resmi BPS. Layanan ini menggunakan API Badan Pusat Statistik (BPS).")
 
 if "riwayat" not in st.session_state:
@@ -92,7 +93,7 @@ if tanya := st.chat_input("Tulis pertanyaan, misalnya: bandingkan penduduk tiap 
     except Exception as galat:
         print("WebAPI BPS gagal:", type(galat).__name__)
         hasil_data = None
-    teks = f"{hasil_data[0]}\n{hasil_data[1].to_csv()}" if hasil_data else ""
+    teks = f"{hasil_data[0]}\n{hasil_data[1].apply(lambda k: k.map(angka)).to_csv()}" if hasil_data else ""
     grafik = bool(re.search(r"banding|grafik|diagram|chart", tanya, re.I))
     st.session_state.riwayat += [
         ("user", tanya),
@@ -105,7 +106,7 @@ for peran, isi, *lampiran in st.session_state.riwayat:
         if lampiran and lampiran[0]:
             judul, tabel = lampiran[0]
             st.caption(f"{judul}. Sumber: BPS.")
-            st.dataframe(tabel)
+            st.dataframe(tabel.style.format(angka))
             isi_grafik = tanpa_total(tabel)
             if lampiran[1] and not isi_grafik.empty:
-                st.bar_chart(isi_grafik, stack=False)
+                diagram(isi_grafik)
