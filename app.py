@@ -5,7 +5,7 @@ from pathlib import Path
 
 import streamlit as st
 from baca_pdf import cari_halaman
-from bps import cari_data, tanpa_total
+from bps import ambil_data, cari_variabel, tanpa_total
 from tampilan import angka, diagram, kepala
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
@@ -50,7 +50,7 @@ def jawab(tanya):
     return faq[indeks[terbaik]]["jawaban"]
 
 
-def jawab_gemini(tanya, data, halaman=()):
+def jawab_gemini(tanya, data, halaman=(), riwayat=()):
     """Jawaban luwes dari Gemini; pakai cadangan jika tanpa key atau gagal."""
     cadangan = "Berikut data BPS-nya." if data else jawab(tanya)
     if halaman:
@@ -75,7 +75,11 @@ def jawab_gemini(tanya, data, halaman=()):
         with genai.Client() as klien:
             hasil = klien.models.generate_content(
                 model=MODEL,
-                contents=tanya,
+                # 6 pesan terakhir sebagai konteks, sapaan pembuka dilewati
+                contents=[
+                    {"role": "user" if r[0] == "user" else "model", "parts": [{"text": r[1]}]}
+                    for r in riwayat[1:][-6:]
+                ] + [{"role": "user", "parts": [{"text": tanya}]}],
                 config={"system_instruction": aturan},
             )
         print("Dijawab oleh Gemini" if hasil.text else "Gemini kosong, pakai cadangan")
@@ -93,7 +97,14 @@ if "riwayat" not in st.session_state:
 
 if tanya := st.chat_input("Tulis pertanyaan, misalnya: bandingkan penduduk tiap kecamatan"):
     try:
-        hasil_data = cari_data(tanya)
+        var_id = cari_variabel(tanya)
+        # pertanyaan lanjutan ("kalau 2023?") memakai topik data sebelumnya
+        lanjutan = re.search(r"\b(kalau|tersebut|tadi|juga|tahun|tren|grafik|diagram|tabel|bandingkan|laki|perempuan)\b|\b20\d\d\b", tanya, re.I)
+        if not var_id and lanjutan:
+            var_id = st.session_state.get("topik")
+        hasil_data = ambil_data(var_id, tanya) if var_id else None
+        if var_id:
+            st.session_state.topik = var_id
     except Exception as galat:
         print("WebAPI BPS gagal:", type(galat).__name__)
         hasil_data = None
@@ -108,7 +119,7 @@ if tanya := st.chat_input("Tulis pertanyaan, misalnya: bandingkan penduduk tiap 
             print("Baca PDF gagal:", galat)
     st.session_state.riwayat += [
         ("user", tanya),
-        ("assistant", jawab_gemini(tanya, teks, halaman), hasil_data, grafik, halaman),
+        ("assistant", jawab_gemini(tanya, teks, halaman, st.session_state.riwayat), hasil_data, grafik, halaman),
     ]
 
 for peran, isi, *lampiran in st.session_state.riwayat:

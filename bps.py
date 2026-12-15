@@ -6,12 +6,9 @@ import os
 import re
 import sys
 from pathlib import Path
-from dotenv import load_dotenv
 
 import pandas as pd
 import requests
-
-load_dotenv()
 
 DOMAIN = "7309"  # Kabupaten Pangkep
 DASAR = "https://webapi.bps.go.id/v1/api/list"
@@ -108,13 +105,13 @@ def ambil_data(var_id, tanya=""):
     return f"{judul}, tahun {', '.join(hasil)}{catatan}", pd.concat(bagian, axis=1, sort=False)
 
 
-def cari_data(tanya):
-    """Cocokkan kata kunci di data.csv, lalu ambil angkanya."""
+def cari_variabel(tanya):
+    """ID variabel dari kata kunci pertama di data.csv yang cocok."""
     with open(Path(__file__).with_name("data.csv"), encoding="utf-8-sig") as f:
         for b in csv.DictReader(f):
             kunci = b["kata_kunci"].strip()
             if kunci and b["var_id"].strip() and re.search(rf"\b{re.escape(kunci)}\b", tanya, re.I):
-                return ambil_data(b["var_id"].strip(), tanya)
+                return b["var_id"].strip()
     return None
 
 
