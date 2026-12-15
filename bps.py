@@ -6,9 +6,12 @@ import os
 import re
 import sys
 from pathlib import Path
+from dotenv import load_dotenv
 
 import pandas as pd
 import requests
+
+load_dotenv()
 
 DOMAIN = "7309"  # Kabupaten Pangkep
 DASAR = "https://webapi.bps.go.id/v1/api/list"

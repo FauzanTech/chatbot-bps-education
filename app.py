@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 import streamlit as st
+from baca_pdf import cari_halaman
 from bps import cari_data, tanpa_total
 from tampilan import angka, diagram, kepala
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -49,9 +50,12 @@ def jawab(tanya):
     return faq[indeks[terbaik]]["jawaban"]
 
 
-def jawab_gemini(tanya, data):
+def jawab_gemini(tanya, data, halaman=()):
     """Jawaban luwes dari Gemini; pakai cadangan jika tanpa key atau gagal."""
     cadangan = "Berikut data BPS-nya." if data else jawab(tanya)
+    if halaman:
+        cadangan = "Informasinya mungkin ada di halaman publikasi berikut."
+    kutipan = "\n\n".join(f"[{n}, halaman PDF {h}]\n{t}" for n, h, t in halaman)
     if not os.getenv("GEMINI_API_KEY"):
         return cadangan
     faq = muat_faq(Path(__file__).with_name("faq.csv").stat().st_mtime)[0]
@@ -61,9 +65,9 @@ def jawab_gemini(tanya, data):
         "Indonesia yang santai tapi sopan, seperti mengobrol. Jangan menyalin kalimat "
         "FAQ mentah-mentah: susun ulang dengan kata-katamu sendiri, ikuti sapaan "
         "pengguna, dan jawab langsung sesuai situasinya dalam 2-4 kalimat. "
-        "Faktanya HANYA boleh dari FAQ dan DATA BPS di bawah. Sebutkan tahun data dan salin angka persis. Jangan mengarang angka, "
+        "Faktanya HANYA boleh dari FAQ, DATA BPS, dan HALAMAN PDF di bawah. Jika memakai HALAMAN PDF, sebutkan nama file dan nomor halamannya; jika angka di tabel tidak jelas kolomnya, jangan menebak. Sebutkan tahun data dan salin angka persis. Jangan mengarang angka, "
         "alamat, atau kontak. Jika jawabannya tidak ada, katakan belum tahu "
-        "dan arahkan ke petugas PST.\n\nFAQ:\n" + pengetahuan + "\n\nDATA BPS:\n" + data
+        "dan arahkan ke petugas PST.\n\nFAQ:\n" + pengetahuan + "\n\nDATA BPS:\n" + data + "\n\nHALAMAN PDF:\n" + kutipan
     )
     try:
         from google import genai
@@ -95,9 +99,16 @@ if tanya := st.chat_input("Tulis pertanyaan, misalnya: bandingkan penduduk tiap 
         hasil_data = None
     teks = f"{hasil_data[0]}\n{hasil_data[1].apply(lambda k: k.map(angka)).to_csv()}" if hasil_data else ""
     grafik = bool(re.search(r"banding|grafik|diagram|chart|tren|tahun|sampai|hingga|\bvs\b", tanya, re.I))
+    halaman = []
+    minta_pdf = re.search(r"pdf|publikasi|dalam angka", tanya, re.I)
+    if minta_pdf or (not teks and jawab(tanya).startswith("Maaf")):
+        try:
+            halaman = cari_halaman(tanya)
+        except Exception as galat:
+            print("Baca PDF gagal:", galat)
     st.session_state.riwayat += [
         ("user", tanya),
-        ("assistant", jawab_gemini(tanya, teks), hasil_data, grafik),
+        ("assistant", jawab_gemini(tanya, teks, halaman), hasil_data, grafik, halaman),
     ]
 
 for peran, isi, *lampiran in st.session_state.riwayat:
@@ -110,3 +121,6 @@ for peran, isi, *lampiran in st.session_state.riwayat:
             isi_grafik = tanpa_total(tabel)
             if lampiran[1] and not isi_grafik.empty:
                 diagram(isi_grafik)
+        for nama, nomor, isi_halaman in lampiran[2] if lampiran else []:
+            with st.expander(f"Halaman diperiksa: {nama}, hlm. PDF {nomor}"):
+                st.text(isi_halaman)

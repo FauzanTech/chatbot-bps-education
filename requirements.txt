@@ -5,3 +5,4 @@ altair
 pandas
 requests
 jinja2
+pdfplumber
