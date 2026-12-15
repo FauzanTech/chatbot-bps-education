@@ -40,12 +40,8 @@ def rapikan(teks):
     return re.sub(r"[.:\[\]]", "", re.sub(r"<[^>]+>", "", str(teks))).strip()
 
 
-def ambil_data(var_id):
-    """(judul, tabel) tahun terbaru untuk satu variabel, atau None."""
-    tahun = semua("th", var=var_id)
-    if not tahun:
-        return None
-    baru = max(tahun, key=lambda t: str(t["th"]))
+def ambil_satu_tahun(var_id, baru):
+    """(label variabel, tabel) untuk satu tahun, atau None."""
     d = panggil("data", var=var_id, th=baru["th_id"])
     if d.get("data-availability") != "available":
         return None
@@ -61,8 +57,52 @@ def ambil_data(var_id):
                     baris.setdefault(rapikan(v["label"]), {})[kolom or "Nilai"] = d["datacontent"][kunci]
     if not baris:
         return None
-    judul = f"{var['label']} ({var.get('unit', '')}), tahun {baru['th']}"
+    judul = f"{var['label']} ({var.get('unit', '')})"
     return judul, pd.DataFrame.from_dict(baris, orient="index")
+
+
+def pilih_tahun(tanya, ada):
+    """Tahun yang diminta. ada = daftar tahun tersedia, urut naik."""
+    disebut = re.findall(r"\b(?:19|20)\d{2}\b", tanya)
+    if len(disebut) == 2 and re.search(r"sampai|hingga|s\.?d\.?|\d\s*-\s*\d", tanya, re.I):
+        awal, akhir = sorted(map(int, disebut))
+        return [str(t) for t in range(awal, akhir + 1)]
+    if disebut:
+        return sorted(set(disebut))
+    if re.search(r"tren|per tahun|antar ?tahun|tiap tahun|dari tahun ke tahun", tanya, re.I):
+        return ada[-5:]
+    return ada[-1:]
+
+
+def ambil_data(var_id, tanya=""):
+    """(judul, tabel); kolom menjadi tahun jika lebih dari satu tahun diminta."""
+    daftar = {str(t["th"]): t for t in semua("th", var=var_id)}
+    if not daftar:
+        return None
+    ada = sorted(daftar)
+    diminta = pilih_tahun(tanya, ada)
+    hasil, judul = {}, ""
+    for th in diminta:
+        satu = ambil_satu_tahun(var_id, daftar[th]) if th in daftar else None
+        if satu:
+            judul, hasil[th] = satu
+    kosong = [th for th in diminta if th not in hasil]
+    catatan = f". Belum tersedia: {', '.join(kosong)}" if kosong else ""
+    if not hasil:
+        return f"Data belum tersedia{catatan}. Tahun yang ada: {', '.join(ada)}", pd.DataFrame()
+    if len(hasil) == 1:
+        th, tabel = next(iter(hasil.items()))
+        return f"{judul}, tahun {th}{catatan}", tabel
+    rinci = re.search(r"laki|perempuan|kelamin", tanya, re.I)
+    bagian = []
+    for th, tabel in hasil.items():
+        total = [k for k in tabel.columns if re.match(r"(?i)(jumlah|total)|laki.*perempuan", k)]
+        if total and not rinci:  # cukup kolom total agar mudah dibaca
+            tabel = tabel[total[:1]].set_axis([th], axis=1)
+        else:
+            tabel = tabel.set_axis([th if k == "Nilai" else f"{k} {th}" for k in tabel.columns], axis=1)
+        bagian.append(tabel)
+    return f"{judul}, tahun {', '.join(hasil)}{catatan}", pd.concat(bagian, axis=1, sort=False)
 
 
 def cari_data(tanya):
@@ -71,7 +111,7 @@ def cari_data(tanya):
         for b in csv.DictReader(f):
             kunci = b["kata_kunci"].strip()
             if kunci and b["var_id"].strip() and re.search(rf"\b{re.escape(kunci)}\b", tanya, re.I):
-                return ambil_data(b["var_id"].strip())
+                return ambil_data(b["var_id"].strip(), tanya)
     return None
 
 

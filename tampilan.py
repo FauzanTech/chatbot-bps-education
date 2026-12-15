@@ -33,9 +33,16 @@ def diagram(tabel):
     # jika hanya satu seri, warnai menurut kategorinya
     dasar = "Seri" if len(seri) > 1 else "Kategori"
     label = seri if len(seri) > 1 else list(tabel.index)
-    jenis = {str(n).lower().replace(" ", "") for n in label}
-    if jenis <= {"laki-laki", "perempuan"}:
-        warna = [PINK if "perempuan" in str(n).lower() else BIRU for n in label]
+    nama = [str(n).lower() for n in label]
+    if all(("laki" in n) != ("perempuan" in n) for n in nama):
+        # biru untuk laki-laki, pink untuk perempuan; tahun berikutnya lebih muda/tua
+        gradasi = {"laki": [BIRU, "#4A90D9", "#9CC3EC"], "perempuan": [PINK, "#F08CA8", "#F7BDCD"]}
+        urut = {"laki": 0, "perempuan": 0}
+        warna = []
+        for n in nama:
+            j = "perempuan" if "perempuan" in n else "laki"
+            warna.append(gradasi[j][urut[j] % 3])
+            urut[j] += 1
     else:
         warna = [WARNA[i % len(WARNA)] for i in range(len(label))]
 

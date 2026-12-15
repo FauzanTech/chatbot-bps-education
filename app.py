@@ -94,7 +94,7 @@ if tanya := st.chat_input("Tulis pertanyaan, misalnya: bandingkan penduduk tiap 
         print("WebAPI BPS gagal:", type(galat).__name__)
         hasil_data = None
     teks = f"{hasil_data[0]}\n{hasil_data[1].apply(lambda k: k.map(angka)).to_csv()}" if hasil_data else ""
-    grafik = bool(re.search(r"banding|grafik|diagram|chart", tanya, re.I))
+    grafik = bool(re.search(r"banding|grafik|diagram|chart|tren|tahun|sampai|hingga|\bvs\b", tanya, re.I))
     st.session_state.riwayat += [
         ("user", tanya),
         ("assistant", jawab_gemini(tanya, teks), hasil_data, grafik),
@@ -103,7 +103,7 @@ if tanya := st.chat_input("Tulis pertanyaan, misalnya: bandingkan penduduk tiap 
 for peran, isi, *lampiran in st.session_state.riwayat:
     with st.chat_message(peran):
         st.write(isi)
-        if lampiran and lampiran[0]:
+        if lampiran and lampiran[0] and not lampiran[0][1].empty:
             judul, tabel = lampiran[0]
             st.caption(f"{judul}. Sumber: BPS.")
             st.dataframe(tabel.style.format(angka))
